@@ -1,0 +1,370 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>SMART-Cuff Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+</head>
+
+<body>
+
+<header>
+
+    <div>
+        <h1>SMART-Cuff</h1>
+        <p>Shoulder Rehabilitation Monitoring System</p>
+    </div>
+
+    <div class="connection">
+        <span class="status-dot"></span>
+        <span id="connectionStatus">Connecting...</span>
+    </div>
+
+</header>
+
+
+<nav>
+
+    <button id="patientTab"
+            class="active"
+            onclick="showDashboard('patient')">
+
+        Patient Dashboard
+
+    </button>
+
+    <button id="physicianTab"
+            onclick="showDashboard('physician')">
+
+        Physician Dashboard
+
+    </button>
+
+</nav>
+
+
+<main>
+
+
+<!-- =====================================
+     PATIENT DASHBOARD
+====================================== -->
+
+<section id="patientDashboard">
+
+    <h2>My Recovery</h2>
+
+    <p class="subtitle">
+        Monitor your shoulder activity and rehabilitation progress.
+    </p>
+
+
+    <h3>EMG Sensor</h3>
+
+    <div class="card">
+
+        <h3>Muscle Activity</h3>
+
+        <h2 id="patientEMG">-- V</h2>
+
+        <p id="emgStatus">Waiting for data</p>
+
+        <p>Activation threshold:
+            <strong id="emgThreshold">--</strong>
+        </p>
+
+    </div>
+
+
+    <h3>IMU Sensor</h3>
+
+    <div class="summary-grid">
+
+        <div class="card">
+
+            <h3>Angular Displacement</h3>
+
+            <h2 id="patientAngle">-- °</h2>
+
+            <p id="angleStatus">Waiting for data</p>
+
+            <p>Activation:
+                <strong id="angleThreshold">--</strong>
+            </p>
+
+        </div>
+
+
+        <div class="card">
+
+            <h3>Angular Velocity</h3>
+
+            <h2 id="patientGyro">-- rad/s</h2>
+
+            <p id="gyroStatus">Waiting for data</p>
+
+            <p>Activation:
+                <strong id="gyroThreshold">--</strong>
+            </p>
+
+        </div>
+
+
+        <div class="card">
+
+            <h3>Acceleration Deviation</h3>
+
+            <h2 id="patientAccel">-- m/s²</h2>
+
+            <p id="accelStatus">Waiting for data</p>
+
+            <p>Activation:
+                <strong id="accelThreshold">--</strong>
+            </p>
+
+        </div>
+
+    </div>
+
+
+    <h3>Thermistor</h3>
+
+    <div class="card">
+
+        <h3>Temperature</h3>
+
+        <h2 id="patientTemp">-- °C</h2>
+
+        <p id="tempStatus">Waiting for data</p>
+
+        <p>Threshold:
+            <strong id="tempThreshold">--</strong>
+        </p>
+
+    </div>
+
+
+    <h3>Wearable Feedback</h3>
+
+    <div class="card">
+
+        <p>LED Status:
+            <strong id="ledStatus">--</strong>
+        </p>
+
+        <p>Buzzer Status:
+            <strong id="buzzerStatus">--</strong>
+        </p>
+
+    </div>
+
+
+    <div class="card">
+
+        <h3>Recent EMG Activity</h3>
+
+        <canvas id="patientChart"></canvas>
+
+    </div>
+
+
+    <div class="card">
+
+        <h3>Session Summary</h3>
+
+        <p>Samples collected:
+            <strong id="sampleCount">0</strong>
+        </p>
+
+        <p>Sensor warning samples:
+            <strong id="alertCount">0</strong>
+        </p>
+
+    </div>
+
+</section>
+
+
+
+<!-- =====================================
+     PHYSICIAN DASHBOARD
+====================================== -->
+
+<section id="physicianDashboard" class="hidden">
+
+    <h2>Clinical Dashboard</h2>
+
+    <p class="subtitle">
+        Patient monitoring and sensor threshold configuration.
+    </p>
+
+
+    <div class="card">
+
+        <h3>Current Patient Measurements</h3>
+
+        <p>EMG:
+            <strong id="doctorEMG">--</strong>
+        </p>
+
+        <p>Angular displacement:
+            <strong id="doctorAngle">--</strong>
+        </p>
+
+        <p>Angular velocity:
+            <strong id="doctorGyro">--</strong>
+        </p>
+
+        <p>Acceleration deviation:
+            <strong id="doctorAccel">--</strong>
+        </p>
+
+        <p>Temperature:
+            <strong id="doctorTemp">--</strong>
+        </p>
+
+    </div>
+
+
+    <div class="card">
+
+        <h3>Sensor Threshold Configuration</h3>
+
+        <p class="note">
+            Demonstration values from current Arduino code.
+            Threshold changes are not yet connected to the physical device.
+        </p>
+
+
+        <form id="thresholdForm">
+
+
+            <h3>EMG Thresholds</h3>
+
+            <label>Activation Threshold (V)</label>
+
+            <input type="number"
+                   id="emgOn"
+                   step="0.01"
+                   min="0.01"
+                   required>
+
+            <label>Reset Threshold (V)</label>
+
+            <input type="number"
+                   id="emgOff"
+                   step="0.01"
+                   min="0.01"
+                   required>
+
+
+            <h3>IMU Thresholds</h3>
+
+
+            <label>Angular Displacement Activation (°)</label>
+
+            <input type="number"
+                   id="angleOn"
+                   step="0.1"
+                   min="0.1"
+                   required>
+
+            <label>Angular Displacement Reset (°)</label>
+
+            <input type="number"
+                   id="angleOff"
+                   step="0.1"
+                   min="0.1"
+                   required>
+
+
+            <label>Angular Velocity Activation (rad/s)</label>
+
+            <input type="number"
+                   id="gyroOn"
+                   step="0.01"
+                   min="0.01"
+                   required>
+
+            <label>Angular Velocity Reset (rad/s)</label>
+
+            <input type="number"
+                   id="gyroOff"
+                   step="0.01"
+                   min="0.01"
+                   required>
+
+
+            <label>Acceleration Deviation Activation (m/s²)</label>
+
+            <input type="number"
+                   id="accelOn"
+                   step="0.01"
+                   min="0.01"
+                   required>
+
+            <label>Acceleration Deviation Reset (m/s²)</label>
+
+            <input type="number"
+                   id="accelOff"
+                   step="0.01"
+                   min="0.01"
+                   required>
+
+
+            <h3>Temperature Threshold</h3>
+
+            <label>Temperature Threshold (°C)</label>
+
+            <input type="number"
+                   id="tempOn"
+                   step="0.1"
+                   required>
+
+
+            <button type="submit">
+                Save New Thresholds
+            </button>
+
+        </form>
+
+        <p id="saveMessage"></p>
+
+    </div>
+
+
+    <div class="card">
+
+        <h3>Patient EMG Activity History</h3>
+
+        <canvas id="physicianChart"></canvas>
+
+    </div>
+
+</section>
+
+</main>
+
+
+<footer>
+    SMART-Cuff | Senior Design Prototype
+</footer>
+
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+
+</html>
