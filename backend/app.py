@@ -1,7 +1,14 @@
 
 from flask import Flask, jsonify, request, render_template
-import random
 from datetime import datetime
+import threading
+
+from arduino import start_serial_reader, get_latest_reading
+
+
+# ==========================================
+# FLASK APPLICATION
+# ==========================================
 
 app = Flask(
     __name__,
@@ -10,86 +17,68 @@ app = Flask(
     static_url_path="/static"
 )
 
+
 # ==========================================
 # SMART-CUFF THRESHOLDS
-# Values taken from current Arduino code
+# Initially aligned with current Arduino code
 # ==========================================
 
 thresholds = {
-    "emg_on": 0.30,
-    "emg_off": 0.15,
+    "emg_on": 0.70,
+    "emg_off": 0.60,
 
-    "angle_on": 50.0,
-    "angle_off": 20.0,
+    "angle_on": 30.0,
+    "angle_off": 25.0,
 
-    "gyro_on": 1.0,
-    "gyro_off": 0.5,
+    "gyro_on": 1.5,
+    "gyro_off": 1.0,
 
-    "accel_on": 0.5,
-    "accel_off": 0.1,
+    "accel_on": 1.5,
+    "accel_off": 0.8,
 
-    "temp_on": 32.0
+    "temp_on": 23.0
 }
 
-latest_reading = {}
+
+# ==========================================
+# SENSOR HISTORY
+# ==========================================
+
 history = []
+history_lock = threading.Lock()
+last_history_timestamp = None
 
 
 # ==========================================
-# GENERATE DEMONSTRATION SENSOR DATA
-# Replace with Arduino serial data later
+# DEFAULT SENSOR DATA
+# Used before the first Arduino reading arrives
 # ==========================================
 
-def generate_sensor_data():
-
-    emg = round(random.uniform(0.05, 0.45), 2)
-
-    angle = round(random.uniform(5, 65), 1)
-
-    gyro = round(random.uniform(0.1, 1.3), 2)
-
-    accel = round(random.uniform(0.05, 0.7), 2)
-
-    temperature = round(random.uniform(27, 34), 1)
-
-    flags = {
-        "emg": emg >= thresholds["emg_on"],
-        "angle": angle >= thresholds["angle_on"],
-        "gyro": gyro >= thresholds["gyro_on"],
-        "accel": accel >= thresholds["accel_on"],
-        "temperature": temperature >= thresholds["temp_on"]
-    }
-
-    imu_violation = (
-        flags["angle"] or
-        flags["gyro"] or
-        flags["accel"]
-    )
-
-    led = (
-        imu_violation or
-        flags["emg"] or
-        flags["temperature"]
-    )
-
-    buzzer = (
-        imu_violation or
-        flags["emg"]
-    )
+def get_empty_reading():
 
     return {
-        "emg": emg,
-        "angle": angle,
-        "gyro": gyro,
-        "accel": accel,
-        "temperature": temperature,
+        "emg": None,
+        "angle": None,
+        "gyro": None,
+        "accel": None,
+        "temperature": None,
 
-        "flags": flags,
+        "flags": {
+            "emg": False,
+            "angle": False,
+            "gyro": False,
+            "accel": False,
+            "temperature": False
+        },
 
-        "led": led,
-        "buzzer": buzzer,
+        "led": False,
+        "buzzer": False,
 
-        "timestamp": datetime.now().strftime("%H:%M:%S")
+        "ble_connected": False,
+        "imu_connected": False,
+
+        "timestamp": None,
+        "connected": False
     }
 
 
@@ -99,29 +88,61 @@ def generate_sensor_data():
 
 @app.route("/")
 def home():
+
     return render_template("index.html")
 
 
 # ==========================================
-# SEND SENSOR DATA TO DASHBOARD
+# SEND LIVE SENSOR DATA TO DASHBOARD
 # ==========================================
 
 @app.route("/api/data")
 def get_data():
 
-    global latest_reading
+    global last_history_timestamp
 
-    latest_reading = generate_sensor_data()
+    # Retrieve the most recent actual Arduino reading.
+    reading = get_latest_reading()
 
-    history.append(latest_reading.copy())
+    # If no reading has arrived yet, return empty values.
+    if not reading:
+        reading = get_empty_reading()
 
-    if len(history) > 60:
-        history.pop(0)
+    # Add new readings to history.
+    # Avoid recording the same serial reading repeatedly
+    # when the frontend polls the API.
+    if reading.get("connected") and reading.get("timestamp"):
+
+        with history_lock:
+
+            if reading["timestamp"] != last_history_timestamp:
+
+                history.append({
+                    **reading,
+                    "flags": reading["flags"].copy()
+                })
+
+                last_history_timestamp = reading["timestamp"]
+
+                # Keep the most recent 60 readings.
+                if len(history) > 60:
+                    history.pop(0)
+
+            history_copy = [item.copy() for item in history]
+
+    else:
+
+        with history_lock:
+            history_copy = [item.copy() for item in history]
 
     return jsonify({
-        "readings": latest_reading,
+
+        "readings": reading,
+
         "thresholds": thresholds,
-        "history": history
+
+        "history": history_copy
+
     })
 
 
@@ -137,7 +158,10 @@ def update_thresholds():
     new_values = request.get_json(silent=True)
 
     if not isinstance(new_values, dict):
-        return jsonify({"error": "Invalid threshold data"}), 400
+
+        return jsonify({
+            "error": "Invalid threshold data"
+        }), 400
 
     candidate = thresholds.copy()
 
@@ -150,12 +174,14 @@ def update_thresholds():
                 value = float(new_values[key])
 
                 if not (0 < value < 200):
-                    raise ValueError("Threshold outside allowed range")
+
+                    raise ValueError(
+                        "Threshold outside allowed range"
+                    )
 
                 candidate[key] = value
 
-        # Ensure hysteresis thresholds are ordered
-
+        # Ensure ON thresholds are greater than OFF thresholds.
         pairs = [
             ("emg_on", "emg_off"),
             ("angle_on", "angle_off"),
@@ -168,7 +194,12 @@ def update_thresholds():
             if candidate[on_key] <= candidate[off_key]:
 
                 return jsonify({
-                    "error": f"{on_key} must be greater than {off_key}"
+
+                    "error": (
+                        f"{on_key} must be greater than "
+                        f"{off_key}"
+                    )
+
                 }), 400
 
         thresholds = candidate
@@ -176,12 +207,39 @@ def update_thresholds():
     except (ValueError, TypeError):
 
         return jsonify({
+
             "error": "Please enter valid numerical thresholds"
+
         }), 400
 
     return jsonify({
+
         "message": "Thresholds updated",
+
         "thresholds": thresholds
+
+    })
+
+
+# ==========================================
+# CHECK CONNECTION STATUS
+# ==========================================
+
+@app.route("/api/status")
+def get_status():
+
+    reading = get_latest_reading()
+
+    return jsonify({
+
+        "connected": reading.get("connected", False),
+
+        "ble_connected": reading.get("ble_connected", False),
+
+        "imu_connected": reading.get("imu_connected", False),
+
+        "timestamp": reading.get("timestamp")
+
     })
 
 
@@ -191,8 +249,21 @@ def update_thresholds():
 
 if __name__ == "__main__":
 
+    print("\n===================================")
+    print("       SMART-CUFF DASHBOARD")
+    print("===================================\n")
+
+    # Start the Arduino serial reader.
+    start_serial_reader()
+
+    print("\nStarting Flask server...")
+    print("Dashboard: http://127.0.0.1:5000\n")
+
+    # Disable Flask's automatic reloader so that
+    # the Arduino serial reader is not started twice.
     app.run(
         host="127.0.0.1",
         port=5000,
-        debug=True
+        debug=True,
+        use_reloader=False
     )

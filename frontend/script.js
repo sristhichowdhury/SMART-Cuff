@@ -6,6 +6,20 @@ let thresholdsLoaded = false;
 
 
 // ==========================================
+// HELPER: FORMAT SENSOR READINGS SAFELY
+// ==========================================
+
+function formatReading(value, decimals, unit) {
+
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+        return "--";
+    }
+
+    return Number(value).toFixed(decimals) + unit;
+}
+
+
+// ==========================================
 // SWITCH BETWEEN DASHBOARDS
 // ==========================================
 
@@ -103,20 +117,23 @@ function updateChart(chart, history, threshold) {
 // SENSOR STATUS DISPLAY
 // ==========================================
 
-function setStatus(elementID, active) {
+function setStatus(elementID, active, available = true) {
 
     const element = document.getElementById(elementID);
 
-    if (active) {
+    if (!available) {
+
+        element.textContent = "Waiting for data";
+        element.className = "sensor-status";
+
+    } else if (active) {
 
         element.textContent = "Warning threshold exceeded";
-
         element.className = "sensor-status alert";
 
     } else {
 
         element.textContent = "Within threshold";
-
         element.className = "sensor-status";
     }
 }
@@ -154,7 +171,20 @@ function updateDashboard(data) {
 
     const r = data.readings;
     const t = data.thresholds;
-    const f = r.flags;
+    const f = r.flags || {};
+
+    const history = data.history || [];
+
+
+    // --------------------------------------
+    // CHECK WHICH SENSORS HAVE DATA
+    // --------------------------------------
+
+    const emgAvailable = r.emg !== null && r.emg !== undefined;
+    const angleAvailable = r.angle !== null && r.angle !== undefined;
+    const gyroAvailable = r.gyro !== null && r.gyro !== undefined;
+    const accelAvailable = r.accel !== null && r.accel !== undefined;
+    const tempAvailable = r.temperature !== null && r.temperature !== undefined;
 
 
     // --------------------------------------
@@ -162,34 +192,34 @@ function updateDashboard(data) {
     // --------------------------------------
 
     document.getElementById("patientEMG").textContent =
-        r.emg.toFixed(2) + " V";
+        formatReading(r.emg, 2, " V");
 
     document.getElementById("patientAngle").textContent =
-        r.angle.toFixed(1) + " °";
+        formatReading(r.angle, 1, " °");
 
     document.getElementById("patientGyro").textContent =
-        r.gyro.toFixed(2) + " rad/s";
+        formatReading(r.gyro, 2, " rad/s");
 
     document.getElementById("patientAccel").textContent =
-        r.accel.toFixed(2) + " m/s²";
+        formatReading(r.accel, 2, " m/s²");
 
     document.getElementById("patientTemp").textContent =
-        r.temperature.toFixed(1) + " °C";
+        formatReading(r.temperature, 1, " °C");
 
 
     // --------------------------------------
     // PATIENT SENSOR WARNING FLAGS
     // --------------------------------------
 
-    setStatus("emgStatus", f.emg);
+    setStatus("emgStatus", f.emg, emgAvailable);
 
-    setStatus("angleStatus", f.angle);
+    setStatus("angleStatus", f.angle, angleAvailable);
 
-    setStatus("gyroStatus", f.gyro);
+    setStatus("gyroStatus", f.gyro, gyroAvailable);
 
-    setStatus("accelStatus", f.accel);
+    setStatus("accelStatus", f.accel, accelAvailable);
 
-    setStatus("tempStatus", f.temperature);
+    setStatus("tempStatus", f.temperature, tempAvailable);
 
 
     // --------------------------------------
@@ -197,19 +227,19 @@ function updateDashboard(data) {
     // --------------------------------------
 
     document.getElementById("emgThreshold").textContent =
-        t.emg_on.toFixed(2) + " V";
+        formatReading(t.emg_on, 2, " V");
 
     document.getElementById("angleThreshold").textContent =
-        t.angle_on + " °";
+        formatReading(t.angle_on, 1, " °");
 
     document.getElementById("gyroThreshold").textContent =
-        t.gyro_on + " rad/s";
+        formatReading(t.gyro_on, 2, " rad/s");
 
     document.getElementById("accelThreshold").textContent =
-        t.accel_on + " m/s²";
+        formatReading(t.accel_on, 2, " m/s²");
 
     document.getElementById("tempThreshold").textContent =
-        t.temp_on.toFixed(1) + " °C";
+        formatReading(t.temp_on, 1, " °C");
 
 
     // --------------------------------------
@@ -228,19 +258,19 @@ function updateDashboard(data) {
     // --------------------------------------
 
     document.getElementById("doctorEMG").textContent =
-        r.emg.toFixed(2) + " V";
+        formatReading(r.emg, 2, " V");
 
     document.getElementById("doctorAngle").textContent =
-        r.angle.toFixed(1) + " °";
+        formatReading(r.angle, 1, " °");
 
     document.getElementById("doctorGyro").textContent =
-        r.gyro.toFixed(2) + " rad/s";
+        formatReading(r.gyro, 2, " rad/s");
 
     document.getElementById("doctorAccel").textContent =
-        r.accel.toFixed(2) + " m/s²";
+        formatReading(r.accel, 2, " m/s²");
 
     document.getElementById("doctorTemp").textContent =
-        r.temperature.toFixed(1) + " °C";
+        formatReading(r.temperature, 1, " °C");
 
 
     // --------------------------------------
@@ -248,10 +278,10 @@ function updateDashboard(data) {
     // --------------------------------------
 
     document.getElementById("sampleCount").textContent =
-        data.history.length;
+        history.length;
 
-    const alertCount = data.history.filter(item =>
-        Object.values(item.flags).some(Boolean)
+    const alertCount = history.filter(item =>
+        item.flags && Object.values(item.flags).some(Boolean)
     ).length;
 
     document.getElementById("alertCount").textContent =
@@ -262,9 +292,9 @@ function updateDashboard(data) {
     // ACTIVITY GRAPHS
     // --------------------------------------
 
-    updateChart(patientChart, data.history, t.emg_on);
+    updateChart(patientChart, history, t.emg_on);
 
-    updateChart(physicianChart, data.history, t.emg_on);
+    updateChart(physicianChart, history, t.emg_on);
 
 
     // --------------------------------------
@@ -274,6 +304,32 @@ function updateDashboard(data) {
     if (!thresholdsLoaded) {
 
         loadThresholdInputs(t);
+    }
+
+
+    // --------------------------------------
+    // CONNECTION STATUS
+    // --------------------------------------
+
+    const connectionStatus =
+        document.getElementById("connectionStatus");
+
+    const statusDot =
+        document.querySelector(".status-dot");
+
+    if (r.connected) {
+
+        connectionStatus.textContent =
+            r.ble_connected ? "Arduino connected · BLE active" : "Arduino connected";
+
+        statusDot.classList.add("connected");
+
+    } else {
+
+        connectionStatus.textContent =
+            "Arduino disconnected";
+
+        statusDot.classList.remove("connected");
     }
 }
 
@@ -296,17 +352,11 @@ async function fetchSensorData() {
 
         updateDashboard(data);
 
-        document.getElementById("connectionStatus").textContent =
-            "Demo data connected";
-
-        document.querySelector(".status-dot")
-            .classList.add("connected");
-
     }
 
     catch (error) {
 
-        console.error(error);
+        console.error("Dashboard update error:", error);
 
         document.getElementById("connectionStatus").textContent =
             "Backend disconnected";
