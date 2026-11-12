@@ -57,16 +57,16 @@ function createChart(canvasID) {
                     {
                         label: "EMG Activity (V)",
                         data: [],
-                        borderColor: "#246b75",
-                        backgroundColor: "rgba(36,107,117,0.1)",
+                        borderColor: "#274e13ff",
+                        backgroundColor: "#d9ead3c4",
                         fill: true,
                         tension: 0.3
                     },
                     {
-                        label: "EMG Activation Threshold",
+                        label: "Safe EMG Threshold",
                         data: [],
                         borderColor: "#d17b43",
-                        borderDash: [6, 5],
+                        borderDash: [4, 3],
                         pointRadius: 0
                     }
                 ]
@@ -128,12 +128,12 @@ function setStatus(elementID, active, available = true) {
 
     } else if (active) {
 
-        element.textContent = "Warning threshold exceeded";
+        element.textContent = "Warning: dangerous movement";
         element.className = "sensor-status alert";
 
     } else {
 
-        element.textContent = "Within threshold";
+        element.textContent = "Safe movement detected";
         element.className = "sensor-status";
     }
 }

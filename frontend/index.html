@@ -24,7 +24,7 @@
 
     <div>
         <h1>SMART-Cuff</h1>
-        <p>Shoulder Rehabilitation Monitoring System</p>
+        <p>Shoulder Movement Assessment & Rehabilitation Technology Cuff</p>
     </div>
 
     <div class="connection">
@@ -76,12 +76,15 @@
     <div class="card">
 
         <h3>Muscle Activity</h3>
+        <p class="subtitle">
+            How active your shoulder muscles are
+        </p>
 
         <h2 id="patientEMG">-- V</h2>
 
         <p id="emgStatus">Waiting for data</p>
 
-        <p>Activation threshold:
+        <p>Safe movement threshold:
             <strong id="emgThreshold">--</strong>
         </p>
 
@@ -95,12 +98,15 @@
         <div class="card">
 
             <h3>Angular Displacement</h3>
+            <p class="subtitle">
+                This measures your shoulder rotation
+            </p>
 
             <h2 id="patientAngle">-- °</h2>
 
             <p id="angleStatus">Waiting for data</p>
 
-            <p>Activation:
+            <p>Safe rotation threshold:
                 <strong id="angleThreshold">--</strong>
             </p>
 
@@ -110,12 +116,15 @@
         <div class="card">
 
             <h3>Angular Velocity</h3>
+            <p class="subtitle">
+                How quickly your shoulder rotates
+            </p>
 
             <h2 id="patientGyro">-- rad/s</h2>
 
             <p id="gyroStatus">Waiting for data</p>
 
-            <p>Activation:
+            <p>Safe speed threshold:
                 <strong id="gyroThreshold">--</strong>
             </p>
 
@@ -125,12 +134,15 @@
         <div class="card">
 
             <h3>Acceleration Deviation</h3>
+            <p class="subtitle">
+                I'm actually not sure what this one does
+            </p>
 
             <h2 id="patientAccel">-- m/s²</h2>
 
             <p id="accelStatus">Waiting for data</p>
 
-            <p>Activation:
+            <p>Safe acceleration threshold:
                 <strong id="accelThreshold">--</strong>
             </p>
 
@@ -144,12 +156,15 @@
     <div class="card">
 
         <h3>Temperature</h3>
+        <p class="subtitle">
+            Monitors for infection
+        </p>
 
         <h2 id="patientTemp">-- °C</h2>
 
         <p id="tempStatus">Waiting for data</p>
 
-        <p>Threshold:
+        <p>Healthy temperature threshold:
             <strong id="tempThreshold">--</strong>
         </p>
 
@@ -253,7 +268,7 @@
 
             <h3>EMG Thresholds</h3>
 
-            <label>Activation Threshold (V)</label>
+            <label>Safe Movement Threshold (V)</label>
 
             <input type="number"
                    id="emgOn"
@@ -273,7 +288,7 @@
             <h3>IMU Thresholds</h3>
 
 
-            <label>Angular Displacement Activation (°)</label>
+            <label>Angular Displacement Threshold (°)</label>
 
             <input type="number"
                    id="angleOn"
@@ -290,7 +305,7 @@
                    required>
 
 
-            <label>Angular Velocity Activation (rad/s)</label>
+            <label>Angular Velocity Threshold (rad/s)</label>
 
             <input type="number"
                    id="gyroOn"
@@ -307,7 +322,7 @@
                    required>
 
 
-            <label>Acceleration Deviation Activation (m/s²)</label>
+            <label>Acceleration Deviation Threshold (m/s²)</label>
 
             <input type="number"
                    id="accelOn"

@@ -8,15 +8,15 @@
 body {
     margin: 0;
     font-family: Arial, sans-serif;
-    background-color: #f4f7fa;
-    color: #263746;
+    background-color: #d9ead368;
+    color: #274e13ff;
 }
 
 
 /* HEADER */
 
 header {
-    background-color: #193c50;
+    background-color: #043927;
     color: white;
     padding: 25px 5%;
     display: flex;
@@ -31,7 +31,7 @@ header h1 {
 
 header p {
     margin-bottom: 0;
-    color: #d0e0e8;
+    color: #D0F0C0;
 }
 
 .connection {
@@ -49,7 +49,7 @@ header p {
 }
 
 .status-dot.connected {
-    background-color: #48c78e;
+    background-color: #00A86B;
 }
 
 
@@ -67,13 +67,13 @@ nav button {
     border: none;
     border-radius: 8px;
     cursor: pointer;
-    background-color: #e8eef2;
-    color: #263746;
+    background-color: #d9ead3c4;
+    color: #274e13ff;
     font-size: 14px;
 }
 
 nav button.active {
-    background-color: #246b75;
+    background-color: #274e13ff;
     color: white;
 }
 
@@ -87,7 +87,7 @@ main {
 }
 
 h2 {
-    color: #193c50;
+    color: #274e13ff;
 }
 
 .subtitle {
@@ -132,7 +132,7 @@ h2 {
 /* SENSOR STATUS */
 
 .sensor-status {
-    color: #27835b !important;
+    color: #00A86B !important;
     font-weight: bold;
 }
 
@@ -163,7 +163,7 @@ form input {
 }
 
 form button {
-    background-color: #246b75;
+    background-color: #274e13ff;
     color: white;
     padding: 13px;
     border: none;
@@ -175,7 +175,7 @@ form button {
 }
 
 form button:hover {
-    background-color: #194e58;
+    background-color: #274e13ff;
 }
 
 .note {
