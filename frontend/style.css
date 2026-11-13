@@ -224,3 +224,38 @@ footer {
     }
 
 }
+
+/* Threshold and reset values side by side */
+
+.threshold-row {
+    display:grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.threshold-input {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.threshold-input label {
+    display: block;
+    width: 100%;
+    font-weight: bold;
+}
+
+.threshold-input input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* stack the columns on smaller screens */
+@media (max-width: 600px) {
+    .threshold-row {
+        grid-template-columns: 1fr;
+    }
+}

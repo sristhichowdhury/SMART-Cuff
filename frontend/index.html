@@ -267,76 +267,105 @@
 
 
             <h3>EMG Thresholds</h3>
+        
+            <div class="threshold-row">
+                <div class="threshold-input">
+                    <label class ="activation-label">
+                        Safe Movement Threshold (V)
+                    </label>
+                    <input type="number"
+                                id="emgOn"
+                                step="0.01"
+                                min="0.01"
+                                required>
+                </div>
+                <div class="threshold-reset">
+                    <label class="reset-label">
+                        Reset Threshold (V)
+                    </label>
+                    <input type="number"
+                                id="emgOff"
+                                step="0.01"
+                                min="0.01"
+                                required>
+                </div>
 
-            <label>Safe Movement Threshold (V)</label>
-
-            <input type="number"
-                   id="emgOn"
-                   step="0.01"
-                   min="0.01"
-                   required>
-
-            <label>Reset Threshold (V)</label>
-
-            <input type="number"
-                   id="emgOff"
-                   step="0.01"
-                   min="0.01"
-                   required>
+            </div>
 
 
             <h3>IMU Thresholds</h3>
 
+            <div class="threshold-row">
+                <div class="threshold-input">
+                    <label class ="activation-label">
+                        Angular Displacement Threshold (°)
+                    </label>
+                    <input type="number"
+                                id="angleOn"
+                                step="0.1"
+                                min="0.1"
+                                required>
+                </div>
+                <div class="threshold-reset">
+                    <label class="reset-label">
+                        Reset Threshold (°)
+                    </label>
+                    <input type="number"
+                                id="angleOff"
+                                step="0.1"
+                                min="0.1"
+                                required>
+                </div>
 
-            <label>Angular Displacement Threshold (°)</label>
+            </div>
 
-            <input type="number"
-                   id="angleOn"
-                   step="0.1"
-                   min="0.1"
-                   required>
+            <div class="threshold-row">
+                <div class="threshold-input">
+                    <label class ="activation-label">
+                        Angular Velocity Threshold (rad/s)                                                       
+                    </label>
+                    <input type="number"
+                                id="gyroOn"
+                                step="0.01"
+                                min="0.01"
+                                required>
+                </div>
+                <div class="threshold-reset">
+                    <label class="reset-label">
+                        Reset Threshold (rad/s)
+                    </label>
+                    <input type="number"
+                                id="gyroOff"
+                                step="0.01"
+                                min="0.01"
+                                required>
+                </div>
 
-            <label>Angular Displacement Reset (°)</label>
+            </div>
 
-            <input type="number"
-                   id="angleOff"
-                   step="0.1"
-                   min="0.1"
-                   required>
+            <div class="threshold-row">
+                <div class="threshold-input">
+                    <label class ="activation-label">
+                        Acceleration Deviation Threshold (m/s²)
+                    </label>
+                    <input type="number"
+                                id="accelOn"
+                                step="0.01"
+                                min="0.01"
+                                required>
+                </div>
+                <div class="threshold-reset">
+                    <label class="reset-label">
+                        Reset Threshold (m/s²)
+                    </label>
+                    <input type="number"
+                                id="accelOff"
+                                step="0.01"
+                                min="0.01"
+                                required>
+                </div>
 
-
-            <label>Angular Velocity Threshold (rad/s)</label>
-
-            <input type="number"
-                   id="gyroOn"
-                   step="0.01"
-                   min="0.01"
-                   required>
-
-            <label>Angular Velocity Reset (rad/s)</label>
-
-            <input type="number"
-                   id="gyroOff"
-                   step="0.01"
-                   min="0.01"
-                   required>
-
-
-            <label>Acceleration Deviation Threshold (m/s²)</label>
-
-            <input type="number"
-                   id="accelOn"
-                   step="0.01"
-                   min="0.01"
-                   required>
-
-            <label>Acceleration Deviation Reset (m/s²)</label>
-
-            <input type="number"
-                   id="accelOff"
-                   step="0.01"
-                   min="0.01"
-                   required>
+            </div>
 
 
             <h3>Temperature Threshold</h3>
