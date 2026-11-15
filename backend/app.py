@@ -1,7 +1,4 @@
-
 from flask import Flask, jsonify, request, render_template
-from datetime import datetime
-import threading
 
 from arduino import start_serial_reader, get_latest_reading
 
@@ -20,7 +17,7 @@ app = Flask(
 
 # ==========================================
 # SMART-CUFF THRESHOLDS
-# Initially aligned with current Arduino code
+# Aligned with current Arduino code
 # ==========================================
 
 thresholds = {
@@ -38,15 +35,6 @@ thresholds = {
 
     "temp_on": 23.0
 }
-
-
-# ==========================================
-# SENSOR HISTORY
-# ==========================================
-
-history = []
-history_lock = threading.Lock()
-last_history_timestamp = None
 
 
 # ==========================================
@@ -99,50 +87,14 @@ def home():
 @app.route("/api/data")
 def get_data():
 
-    global last_history_timestamp
-
-    # Retrieve the most recent actual Arduino reading.
     reading = get_latest_reading()
 
-    # If no reading has arrived yet, return empty values.
     if not reading:
         reading = get_empty_reading()
 
-    # Add new readings to history.
-    # Avoid recording the same serial reading repeatedly
-    # when the frontend polls the API.
-    if reading.get("connected") and reading.get("timestamp"):
-
-        with history_lock:
-
-            if reading["timestamp"] != last_history_timestamp:
-
-                history.append({
-                    **reading,
-                    "flags": reading["flags"].copy()
-                })
-
-                last_history_timestamp = reading["timestamp"]
-
-                # Keep the most recent 60 readings.
-                if len(history) > 60:
-                    history.pop(0)
-
-            history_copy = [item.copy() for item in history]
-
-    else:
-
-        with history_lock:
-            history_copy = [item.copy() for item in history]
-
     return jsonify({
-
         "readings": reading,
-
-        "thresholds": thresholds,
-
-        "history": history_copy
-
+        "thresholds": thresholds
     })
 
 
@@ -194,12 +146,10 @@ def update_thresholds():
             if candidate[on_key] <= candidate[off_key]:
 
                 return jsonify({
-
                     "error": (
                         f"{on_key} must be greater than "
                         f"{off_key}"
                     )
-
                 }), 400
 
         thresholds = candidate
@@ -207,17 +157,12 @@ def update_thresholds():
     except (ValueError, TypeError):
 
         return jsonify({
-
             "error": "Please enter valid numerical thresholds"
-
         }), 400
 
     return jsonify({
-
         "message": "Thresholds updated",
-
         "thresholds": thresholds
-
     })
 
 
@@ -228,18 +173,13 @@ def update_thresholds():
 @app.route("/api/status")
 def get_status():
 
-    reading = get_latest_reading()
+    reading = get_latest_reading() or get_empty_reading()
 
     return jsonify({
-
         "connected": reading.get("connected", False),
-
         "ble_connected": reading.get("ble_connected", False),
-
         "imu_connected": reading.get("imu_connected", False),
-
         "timestamp": reading.get("timestamp")
-
     })
 
 

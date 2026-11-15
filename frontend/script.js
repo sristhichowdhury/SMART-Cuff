@@ -1,7 +1,3 @@
-
-let patientChart;
-let physicianChart;
-
 let thresholdsLoaded = false;
 
 
@@ -11,7 +7,11 @@ let thresholdsLoaded = false;
 
 function formatReading(value, decimals, unit) {
 
-    if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    if (
+        value === null ||
+        value === undefined ||
+        !Number.isFinite(Number(value))
+    ) {
         return "--";
     }
 
@@ -40,84 +40,10 @@ function showDashboard(role) {
 
 
 // ==========================================
-// CREATE EMG ACTIVITY GRAPH
-// ==========================================
-
-function createChart(canvasID) {
-
-    return new Chart(
-        document.getElementById(canvasID),
-        {
-            type: "line",
-
-            data: {
-                labels: [],
-
-                datasets: [
-                    {
-                        label: "EMG Activity (V)",
-                        data: [],
-                        borderColor: "#274e13ff",
-                        backgroundColor: "#d9ead3c4",
-                        fill: true,
-                        tension: 0.3
-                    },
-                    {
-                        label: "Safe EMG Threshold",
-                        data: [],
-                        borderColor: "#d17b43",
-                        borderDash: [4, 3],
-                        pointRadius: 0
-                    }
-                ]
-            },
-
-            options: {
-                responsive: true,
-                animation: false,
-
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        title: {
-                            display: true,
-                            text: "EMG Voltage (V)"
-                        }
-                    }
-                }
-            }
-        }
-    );
-}
-
-
-// ==========================================
-// UPDATE GRAPH
-// ==========================================
-
-function updateChart(chart, history, threshold) {
-
-    chart.data.labels = history.map(
-        item => item.timestamp
-    );
-
-    chart.data.datasets[0].data = history.map(
-        item => item.emg
-    );
-
-    chart.data.datasets[1].data = history.map(
-        () => threshold
-    );
-
-    chart.update("none");
-}
-
-
-// ==========================================
 // SENSOR STATUS DISPLAY
 // ==========================================
 
-function setStatus(elementID, active, available = true) {
+function setStatus(elementID, active, available = true, sensorType = "movement") {
 
     const element = document.getElementById(elementID);
 
@@ -128,12 +54,22 @@ function setStatus(elementID, active, available = true) {
 
     } else if (active) {
 
-        element.textContent = "Warning: dangerous movement";
+        if (sensorType === "temperature") {
+            element.textContent = "Temperature above alert threshold";
+        } else {
+            element.textContent = "Above alert threshold";
+        }
+
         element.className = "sensor-status alert";
 
     } else {
 
-        element.textContent = "Safe movement detected";
+        if (sensorType === "temperature") {
+            element.textContent = "Within temperature alert threshold";
+        } else {
+            element.textContent = "Within alert threshold";
+        }
+
         element.className = "sensor-status";
     }
 }
@@ -173,18 +109,25 @@ function updateDashboard(data) {
     const t = data.thresholds;
     const f = r.flags || {};
 
-    const history = data.history || [];
-
 
     // --------------------------------------
     // CHECK WHICH SENSORS HAVE DATA
     // --------------------------------------
 
-    const emgAvailable = r.emg !== null && r.emg !== undefined;
-    const angleAvailable = r.angle !== null && r.angle !== undefined;
-    const gyroAvailable = r.gyro !== null && r.gyro !== undefined;
-    const accelAvailable = r.accel !== null && r.accel !== undefined;
-    const tempAvailable = r.temperature !== null && r.temperature !== undefined;
+    const emgAvailable =
+        r.emg !== null && r.emg !== undefined;
+
+    const angleAvailable =
+        r.angle !== null && r.angle !== undefined;
+
+    const gyroAvailable =
+        r.gyro !== null && r.gyro !== undefined;
+
+    const accelAvailable =
+        r.accel !== null && r.accel !== undefined;
+
+    const tempAvailable =
+        r.temperature !== null && r.temperature !== undefined;
 
 
     // --------------------------------------
@@ -219,7 +162,12 @@ function updateDashboard(data) {
 
     setStatus("accelStatus", f.accel, accelAvailable);
 
-    setStatus("tempStatus", f.temperature, tempAvailable);
+    setStatus(
+        "tempStatus",
+        f.temperature,
+        tempAvailable,
+        "temperature"
+    );
 
 
     // --------------------------------------
@@ -274,30 +222,6 @@ function updateDashboard(data) {
 
 
     // --------------------------------------
-    // SESSION SUMMARY
-    // --------------------------------------
-
-    document.getElementById("sampleCount").textContent =
-        history.length;
-
-    const alertCount = history.filter(item =>
-        item.flags && Object.values(item.flags).some(Boolean)
-    ).length;
-
-    document.getElementById("alertCount").textContent =
-        alertCount;
-
-
-    // --------------------------------------
-    // ACTIVITY GRAPHS
-    // --------------------------------------
-
-    updateChart(patientChart, history, t.emg_on);
-
-    updateChart(physicianChart, history, t.emg_on);
-
-
-    // --------------------------------------
     // INITIAL PHYSICIAN SETTINGS
     // --------------------------------------
 
@@ -320,7 +244,9 @@ function updateDashboard(data) {
     if (r.connected) {
 
         connectionStatus.textContent =
-            r.ble_connected ? "Arduino connected · BLE active" : "Arduino connected";
+            r.ble_connected
+                ? "Arduino connected · BLE active"
+                : "Arduino connected";
 
         statusDot.classList.add("connected");
 
@@ -434,10 +360,6 @@ document.getElementById("thresholdForm")
 // ==========================================
 // INITIALIZE DASHBOARD
 // ==========================================
-
-patientChart = createChart("patientChart");
-
-physicianChart = createChart("physicianChart");
 
 showDashboard("patient");
 

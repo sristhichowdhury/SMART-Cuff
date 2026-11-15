@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -13,8 +12,6 @@
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
-
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 </head>
 
@@ -76,15 +73,19 @@
     <div class="card">
 
         <h3>Muscle Activity</h3>
+
         <p class="subtitle">
-            How active your shoulder muscles are
+            Measures the electrical activity of your shoulder muscles.
         </p>
 
         <h2 id="patientEMG">-- V</h2>
 
-        <p id="emgStatus">Waiting for data</p>
+        <p id="emgStatus" class="sensor-status">
+            Waiting for data
+        </p>
 
-        <p>Safe movement threshold:
+        <p>
+            Alert threshold:
             <strong id="emgThreshold">--</strong>
         </p>
 
@@ -98,15 +99,19 @@
         <div class="card">
 
             <h3>Angular Displacement</h3>
+
             <p class="subtitle">
-                This measures your shoulder rotation
+                Measures how far your shoulder rotates from its calibrated resting position.
             </p>
 
             <h2 id="patientAngle">-- °</h2>
 
-            <p id="angleStatus">Waiting for data</p>
+            <p id="angleStatus" class="sensor-status">
+                Waiting for data
+            </p>
 
-            <p>Safe rotation threshold:
+            <p>
+                Alert threshold:
                 <strong id="angleThreshold">--</strong>
             </p>
 
@@ -116,15 +121,19 @@
         <div class="card">
 
             <h3>Angular Velocity</h3>
+
             <p class="subtitle">
-                How quickly your shoulder rotates
+                Measures how quickly your shoulder is rotating.
             </p>
 
             <h2 id="patientGyro">-- rad/s</h2>
 
-            <p id="gyroStatus">Waiting for data</p>
+            <p id="gyroStatus" class="sensor-status">
+                Waiting for data
+            </p>
 
-            <p>Safe speed threshold:
+            <p>
+                Alert threshold:
                 <strong id="gyroThreshold">--</strong>
             </p>
 
@@ -134,15 +143,19 @@
         <div class="card">
 
             <h3>Acceleration Deviation</h3>
+
             <p class="subtitle">
-                I'm actually not sure what this one does
+                Measures how much your shoulder's acceleration differs from its resting baseline, helping identify sudden or abrupt movements.
             </p>
 
             <h2 id="patientAccel">-- m/s²</h2>
 
-            <p id="accelStatus">Waiting for data</p>
+            <p id="accelStatus" class="sensor-status">
+                Waiting for data
+            </p>
 
-            <p>Safe acceleration threshold:
+            <p>
+                Alert threshold:
                 <strong id="accelThreshold">--</strong>
             </p>
 
@@ -156,15 +169,19 @@
     <div class="card">
 
         <h3>Temperature</h3>
+
         <p class="subtitle">
-            Monitors for infection
+            Tracks temperature near the shoulder to help identify unusual temperature changes.
         </p>
 
         <h2 id="patientTemp">-- °C</h2>
 
-        <p id="tempStatus">Waiting for data</p>
+        <p id="tempStatus" class="sensor-status">
+            Waiting for data
+        </p>
 
-        <p>Healthy temperature threshold:
+        <p>
+            Temperature alert threshold:
             <strong id="tempThreshold">--</strong>
         </p>
 
@@ -175,36 +192,14 @@
 
     <div class="card">
 
-        <p>LED Status:
+        <p>
+            LED Status:
             <strong id="ledStatus">--</strong>
         </p>
 
-        <p>Buzzer Status:
+        <p>
+            Buzzer Status:
             <strong id="buzzerStatus">--</strong>
-        </p>
-
-    </div>
-
-
-    <div class="card">
-
-        <h3>Recent EMG Activity</h3>
-
-        <canvas id="patientChart"></canvas>
-
-    </div>
-
-
-    <div class="card">
-
-        <h3>Session Summary</h3>
-
-        <p>Samples collected:
-            <strong id="sampleCount">0</strong>
-        </p>
-
-        <p>Sensor warning samples:
-            <strong id="alertCount">0</strong>
         </p>
 
     </div>
@@ -230,23 +225,28 @@
 
         <h3>Current Patient Measurements</h3>
 
-        <p>EMG:
+        <p>
+            EMG:
             <strong id="doctorEMG">--</strong>
         </p>
 
-        <p>Angular displacement:
+        <p>
+            Angular displacement:
             <strong id="doctorAngle">--</strong>
         </p>
 
-        <p>Angular velocity:
+        <p>
+            Angular velocity:
             <strong id="doctorGyro">--</strong>
         </p>
 
-        <p>Acceleration deviation:
+        <p>
+            Acceleration deviation:
             <strong id="doctorAccel">--</strong>
         </p>
 
-        <p>Temperature:
+        <p>
+            Temperature:
             <strong id="doctorTemp">--</strong>
         </p>
 
@@ -258,8 +258,9 @@
         <h3>Sensor Threshold Configuration</h3>
 
         <p class="note">
-            Demonstration values from current Arduino code.
-            Threshold changes are not yet connected to the physical device.
+            Initial values are aligned with the current Arduino code.
+            Changes made here update the dashboard's threshold settings
+            but are not yet transmitted to the physical device.
         </p>
 
 
@@ -267,27 +268,35 @@
 
 
             <h3>EMG Thresholds</h3>
-        
+
             <div class="threshold-row">
+
                 <div class="threshold-input">
-                    <label class ="activation-label">
-                        Safe Movement Threshold (V)
+
+                    <label class="activation-label">
+                        Alert Threshold (V)
                     </label>
+
                     <input type="number"
-                                id="emgOn"
-                                step="0.01"
-                                min="0.01"
-                                required>
+                           id="emgOn"
+                           step="0.01"
+                           min="0.01"
+                           required>
+
                 </div>
+
                 <div class="threshold-reset">
+
                     <label class="reset-label">
                         Reset Threshold (V)
                     </label>
+
                     <input type="number"
-                                id="emgOff"
-                                step="0.01"
-                                min="0.01"
-                                required>
+                           id="emgOff"
+                           step="0.01"
+                           min="0.01"
+                           required>
+
                 </div>
 
             </div>
@@ -295,74 +304,101 @@
 
             <h3>IMU Thresholds</h3>
 
+
             <div class="threshold-row">
+
                 <div class="threshold-input">
-                    <label class ="activation-label">
-                        Angular Displacement Threshold (°)
+
+                    <label class="activation-label">
+                        Angular Displacement Alert Threshold (°)
                     </label>
+
                     <input type="number"
-                                id="angleOn"
-                                step="0.1"
-                                min="0.1"
-                                required>
+                           id="angleOn"
+                           step="0.1"
+                           min="0.1"
+                           required>
+
                 </div>
+
                 <div class="threshold-reset">
+
                     <label class="reset-label">
                         Reset Threshold (°)
                     </label>
+
                     <input type="number"
-                                id="angleOff"
-                                step="0.1"
-                                min="0.1"
-                                required>
+                           id="angleOff"
+                           step="0.1"
+                           min="0.1"
+                           required>
+
                 </div>
 
             </div>
 
+
             <div class="threshold-row">
+
                 <div class="threshold-input">
-                    <label class ="activation-label">
-                        Angular Velocity Threshold (rad/s)                                                       
+
+                    <label class="activation-label">
+                        Angular Velocity Alert Threshold (rad/s)
                     </label>
+
                     <input type="number"
-                                id="gyroOn"
-                                step="0.01"
-                                min="0.01"
-                                required>
+                           id="gyroOn"
+                           step="0.01"
+                           min="0.01"
+                           required>
+
                 </div>
+
                 <div class="threshold-reset">
+
                     <label class="reset-label">
                         Reset Threshold (rad/s)
                     </label>
+
                     <input type="number"
-                                id="gyroOff"
-                                step="0.01"
-                                min="0.01"
-                                required>
+                           id="gyroOff"
+                           step="0.01"
+                           min="0.01"
+                           required>
+
                 </div>
 
             </div>
 
+
             <div class="threshold-row">
+
                 <div class="threshold-input">
-                    <label class ="activation-label">
-                        Acceleration Deviation Threshold (m/s²)
+
+                    <label class="activation-label">
+                        Acceleration Deviation Alert Threshold (m/s²)
                     </label>
+
                     <input type="number"
-                                id="accelOn"
-                                step="0.01"
-                                min="0.01"
-                                required>
+                           id="accelOn"
+                           step="0.01"
+                           min="0.01"
+                           required>
+
                 </div>
+
                 <div class="threshold-reset">
+
                     <label class="reset-label">
                         Reset Threshold (m/s²)
                     </label>
+
                     <input type="number"
-                                id="accelOff"
-                                step="0.01"
-                                min="0.01"
-                                required>
+                           id="accelOff"
+                           step="0.01"
+                           min="0.01"
+                           required>
+
                 </div>
 
             </div>
@@ -370,7 +406,9 @@
 
             <h3>Temperature Threshold</h3>
 
-            <label>Temperature Threshold (°C)</label>
+            <label for="tempOn">
+                Temperature Alert Threshold (°C)
+            </label>
 
             <input type="number"
                    id="tempOn"
@@ -385,15 +423,6 @@
         </form>
 
         <p id="saveMessage"></p>
-
-    </div>
-
-
-    <div class="card">
-
-        <h3>Patient EMG Activity History</h3>
-
-        <canvas id="physicianChart"></canvas>
 
     </div>
 
