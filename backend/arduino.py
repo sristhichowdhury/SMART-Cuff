@@ -1,27 +1,13 @@
-
 import serial
 import serial.tools.list_ports
 import threading
 import time
 import re
+import queue
 from datetime import datetime
 
-
-# --------------------------------------------------
-# CONFIGURATION
-# --------------------------------------------------
-
 BAUD_RATE = 115200
-
-# Set this manually if automatic port detection fails.
-# Mac example: "/dev/cu.usbmodem1101"
-# Windows example: "COM5"
 ARDUINO_PORT = None
-
-
-# --------------------------------------------------
-# SHARED SENSOR DATA
-# --------------------------------------------------
 
 latest_reading = {
     "emg": None,
@@ -29,21 +15,17 @@ latest_reading = {
     "gyro": None,
     "accel": None,
     "temperature": None,
-
     "flags": {
-        "emg": False,
         "angle": False,
         "gyro": False,
         "accel": False,
+        "emg": False,
         "temperature": False
     },
-
     "led": False,
     "buzzer": False,
-
     "ble_connected": False,
     "imu_connected": False,
-
     "timestamp": None,
     "connected": False
 }
@@ -54,12 +36,14 @@ reader_thread = None
 running = False
 last_data_time = 0
 
+command_queue = queue.Queue()
+pending_commands = {}
+command_lock = threading.Lock()
+sequence_number = 0
 
-# --------------------------------------------------
-# FIND ARDUINO PORT
-# --------------------------------------------------
 
 def find_arduino_port():
+    global ARDUINO_PORT
 
     if ARDUINO_PORT:
         return ARDUINO_PORT
@@ -67,251 +51,226 @@ def find_arduino_port():
     ports = serial.tools.list_ports.comports()
 
     for port in ports:
+        description = (
+            (port.description or "") + " " +
+            (port.manufacturer or "")
+        ).lower()
 
-        description = (port.description or "").lower()
-
-        if (
-            "arduino" in description
-            or "usb modem" in description
-            or "usb serial" in description
-        ):
-            print(f"Arduino detected: {port.device}")
+        if any(term in description for term in [
+            "arduino", "usb modem", "usb serial"
+        ]):
             return port.device
-
-    print("No Arduino port detected.")
-    print("Available serial ports:")
-
-    for port in ports:
-        print(port.device, "-", port.description)
 
     return None
 
 
-# --------------------------------------------------
-# PARSE BOOLEAN VALUES
-# --------------------------------------------------
-
-def parse_bool(value):
-
-    if value is None:
-        return False
-
-    return value.strip().upper() in [
-        "1", "TRUE", "ON", "YES", "OK"
-    ]
-
-
-# --------------------------------------------------
-# PARSE RECEIVER SERIAL OUTPUT
-# --------------------------------------------------
-
 def parse_serial_line(line):
+    global last_data_time
 
-    global latest_reading, last_data_time
+    line = line.strip()
 
-    try:
+    if not line:
+        return
 
-        line = line.upper()
+    # Acknowledgment from receiver after sender has applied values.
+    if line.startswith("THRESHOLD_ACK,"):
+        try:
+            seq = int(line.split(",")[1])
+        except (ValueError, IndexError):
+            return
 
-        # Split the sensor measurements from the warning flags.
-        # This prevents FLAGS EMG=1 from overwriting EMG=0.72.
-        measurement_section = re.split(
-            r"\bFLAGS\b",
-            line,
-            maxsplit=1
-        )[0]
+        with command_lock:
+            event = pending_commands.get(seq)
 
-        measurement_values = dict(
-            re.findall(
-                r"([A-Z]+)=([A-Z0-9.+-]+)",
-                measurement_section
-            )
-        )
+            if event:
+                event.set()
 
-        # Extract the individual warning flags.
-        flags_section = re.search(
-            r"\bFLAGS\s+(.*?)(?:\||$)",
-            line
-        )
+        return
 
-        if not flags_section:
+    if line.startswith("THRESHOLD_ERROR,"):
+        try:
+            parts = line.split(",", 2)
+            seq = int(parts[1])
+            error_message = parts[2] if len(parts) > 2 else "Hardware rejected thresholds"
+        except (ValueError, IndexError):
+            return
+
+        with command_lock:
+            item = pending_commands.get(seq)
+
+            if item:
+                item["error"] = error_message
+                item["event"].set()
+
+        return
+
+    if line.startswith("THRESHOLD_SENT,") or line.startswith("THRESHOLDS_APPLIED,"):
+        return
+
+    # Parse sensor measurements and flags.
+    values = {}
+
+    for key, value in re.findall(r"([A-Z]+)=([A-Za-z0-9.+-]+)", line):
+        values[key] = value
+
+    if "FLAGS" not in line:
+        return
+
+    def number(key):
+        value = values.get(key)
+
+        if value is None or value == "NA":
             return None
 
+        try:
+            return float(value)
+        except ValueError:
+            return None
+
+    flags_match = re.search(r"FLAGS\s+(.*?)(?:\s+\| |$)", line)
+
+    flags = {
+        "angle": False,
+        "gyro": False,
+        "accel": False,
+        "emg": False,
+        "temperature": False
+    }
+
+    if flags_match:
         flag_values = dict(
-            re.findall(
-                r"(ANG|GYR|ACC|EMG|TMP)=([01])",
-                flags_section.group(1)
-            )
+            re.findall(r"(ANG|GYR|ACC|EMG|TMP)=(0|1)", flags_match.group(1))
         )
 
-        # Extract connection status from the full line.
-        status_values = dict(
-            re.findall(
-                r"([A-Z]+)=([A-Z0-9.+-]+)",
-                line
-            )
-        )
-
-        # Convert sensor measurements to numbers.
-        def get_number(key):
-
-            value = measurement_values.get(key)
-
-            if value is None or value == "NA":
-                return None
-
-            try:
-                return float(value)
-
-            except ValueError:
-                return None
-
-        reading = {
-
-            "emg": get_number("EMG"),
-
-            "angle": get_number("ANGLE"),
-
-            "gyro": get_number("GYRO"),
-
-            "accel": get_number("ACCDEV"),
-
-            "temperature": get_number("TEMP"),
-
-            "flags": {
-
-                "emg": parse_bool(flag_values.get("EMG", "0")),
-
-                "angle": parse_bool(flag_values.get("ANG", "0")),
-
-                "gyro": parse_bool(flag_values.get("GYR", "0")),
-
-                "accel": parse_bool(flag_values.get("ACC", "0")),
-
-                "temperature": parse_bool(flag_values.get("TMP", "0"))
-            },
-
-            "led": parse_bool(status_values.get("LED", "OFF")),
-
-            "buzzer": parse_bool(status_values.get("SOUND", "OFF")),
-
-            "ble_connected": status_values.get("BLE") == "OK",
-
-            "imu_connected": status_values.get("IMU") == "OK",
-
-            "timestamp": datetime.now().strftime("%H:%M:%S"),
-
-            "connected": True
+        flags = {
+            "angle": flag_values.get("ANG") == "1",
+            "gyro": flag_values.get("GYR") == "1",
+            "accel": flag_values.get("ACC") == "1",
+            "emg": flag_values.get("EMG") == "1",
+            "temperature": flag_values.get("TMP") == "1"
         }
 
-        with data_lock:
+    with data_lock:
+        latest_reading.update({
+            "angle": number("ANGLE"),
+            "gyro": number("GYRO"),
+            "accel": number("ACCDEV"),
+            "emg": number("EMG"),
+            "temperature": number("TEMP"),
+            "flags": flags,
+            "led": values.get("LED") == "ON",
+            "buzzer": values.get("SOUND") == "ON",
+            "ble_connected": values.get("BLE") == "OK",
+            "imu_connected": values.get("IMU") == "OK",
+            "timestamp": datetime.now().strftime("%H:%M:%S"),
+            "connected": True
+        })
 
-            latest_reading = reading.copy()
+        last_data_time = time.time()
 
-            latest_reading["flags"] = reading["flags"].copy()
 
-            last_data_time = time.time()
+def process_command_queue():
+    global serial_connection
 
-        return reading
+    try:
+        command = command_queue.get_nowait()
+    except queue.Empty:
+        return
+
+    seq, values = command
+
+    try:
+        line = (
+            f"SET,{seq},"
+            f"{values['emg_on']},{values['emg_off']},"
+            f"{values['angle_on']},{values['angle_off']},"
+            f"{values['gyro_on']},{values['gyro_off']},"
+            f"{values['accel_on']},{values['accel_off']},"
+            f"{values['temp_on']}\n"
+        )
+
+        serial_connection.write(line.encode("utf-8"))
+        serial_connection.flush()
 
     except Exception as error:
+        with command_lock:
+            item = pending_commands.get(seq)
 
-        print("Error parsing Arduino data:", error)
-        print("Received line:", line)
+            if item:
+                item["error"] = str(error)
+                item["event"].set()
 
-        return None
-
-
-# --------------------------------------------------
-# SERIAL READER
-# --------------------------------------------------
 
 def read_serial():
-
-    global serial_connection, running
+    global serial_connection, running, last_data_time
 
     while running:
-
         try:
-
-            if (
-                serial_connection is None
-                or not serial_connection.is_open
-            ):
-
+            if serial_connection is None or not serial_connection.is_open:
                 port = find_arduino_port()
 
-                if port is None:
+                if not port:
                     time.sleep(2)
                     continue
 
-                print(f"Connecting to Arduino on {port}...")
+                print(f"Connecting to Arduino on {port}")
 
                 serial_connection = serial.Serial(
                     port,
                     BAUD_RATE,
-                    timeout=1
+                    timeout=0.1,
+                    write_timeout=2
                 )
 
-                # Opening the serial connection may reset
-                # the receiver Arduino.
                 time.sleep(2)
 
-                print("Arduino serial connection established.")
+                with data_lock:
+                    latest_reading["connected"] = True
 
-            line = serial_connection.readline().decode(
-                "utf-8",
-                errors="ignore"
-            ).strip()
+                print("Arduino serial connection established")
 
-            if line:
+            # The reader thread owns the serial connection.
+            # It handles both outgoing commands and incoming data.
+            process_command_queue()
 
-                reading = parse_serial_line(line)
+            raw_line = serial_connection.readline()
 
-                if reading:
+            if raw_line:
+                line = raw_line.decode(
+                    "utf-8",
+                    errors="ignore"
+                ).strip()
 
-                    print(
-                        f"EMG: {reading['emg']} V | "
-                        f"Angle: {reading['angle']} | "
-                        f"Gyro: {reading['gyro']} | "
-                        f"Accel: {reading['accel']} | "
-                        f"Temp: {reading['temperature']} C"
-                    )
+                if line:
+                    parse_serial_line(line)
 
-        except (serial.SerialException, OSError) as error:
+        except (
+            serial.SerialException,
+            OSError,
+            Exception
+        ) as error:
+            print(f"Serial error: {error}")
 
-            print("Arduino serial connection error:", error)
-
-            if serial_connection is not None:
-
-                try:
+            try:
+                if serial_connection:
                     serial_connection.close()
-                except Exception:
-                    pass
+            except Exception:
+                pass
 
             serial_connection = None
 
             with data_lock:
                 latest_reading["connected"] = False
+                latest_reading["ble_connected"] = False
+                latest_reading["imu_connected"] = False
 
             time.sleep(2)
 
-        except Exception as error:
-
-            print("Unexpected serial reader error:", error)
-
-            time.sleep(1)
-
-
-# --------------------------------------------------
-# START AND STOP FUNCTIONS
-# --------------------------------------------------
 
 def start_serial_reader():
+    global reader_thread, running
 
-    global running, reader_thread
-
-    if running:
+    if reader_thread and reader_thread.is_alive():
         return
 
     running = True
@@ -323,42 +282,66 @@ def start_serial_reader():
 
     reader_thread.start()
 
-    print("Arduino serial reader started.")
-
 
 def stop_serial_reader():
-
     global running, serial_connection
 
     running = False
 
-    if serial_connection is not None:
-
+    if serial_connection:
         try:
             serial_connection.close()
         except Exception:
             pass
 
-        serial_connection = None
+    serial_connection = None
 
-
-# --------------------------------------------------
-# GET LATEST SENSOR READING
-# --------------------------------------------------
 
 def get_latest_reading():
+    with data_lock:
+        result = dict(latest_reading)
+        result["flags"] = dict(latest_reading["flags"])
+
+        if time.time() - last_data_time > 3:
+            result["connected"] = False
+            result["ble_connected"] = False
+            result["imu_connected"] = False
+
+        return result
+
+
+def send_thresholds_to_hardware(values, timeout=10):
+    global sequence_number
 
     with data_lock:
+        if not latest_reading["connected"]:
+            return False, "Receiver Arduino is not connected."
 
-        reading = latest_reading.copy()
+        if not latest_reading["ble_connected"]:
+            return False, "Receiver is connected, but sender BLE is not connected."
 
-        reading["flags"] = latest_reading["flags"].copy()
+    with command_lock:
+        sequence_number = (sequence_number + 1) % 256
+        seq = sequence_number
 
-        # Mark data disconnected if no valid reading
-        # has arrived within the last 3 seconds.
-        reading["connected"] = (
-            reading["connected"]
-            and time.time() - last_data_time < 3
-        )
+        event = threading.Event()
 
-        return reading
+        pending_commands[seq] = {
+            "event": event,
+            "error": None
+        }
+
+    command_queue.put((seq, values))
+
+    completed = event.wait(timeout)
+
+    with command_lock:
+        item = pending_commands.pop(seq, None)
+
+    if not completed:
+        return False, "Timed out waiting for hardware acknowledgment."
+
+    if item and item["error"]:
+        return False, item["error"]
+
+    return True, "Thresholds acknowledged by sender and receiver."

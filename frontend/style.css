@@ -259,10 +259,4 @@ footer {
 
 }
 
-@media (max-width: 600px) {
-
-    .threshold-row {
-        grid-template-columns: 1fr;
-    }
-
-}
+@

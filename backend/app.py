@@ -1,24 +1,15 @@
-from flask import Flask, jsonify, request, render_template
+from flask import Flask, jsonify, request
+from collections import deque
+from threading import Lock
+import time
 
-from arduino import start_serial_reader, get_latest_reading
-
-
-# ==========================================
-# FLASK APPLICATION
-# ==========================================
-
-app = Flask(
-    __name__,
-    template_folder="../frontend",
-    static_folder="../frontend",
-    static_url_path="/static"
+from arduino import (
+    start_serial_reader,
+    get_latest_reading,
+    send_thresholds_to_hardware
 )
 
-
-# ==========================================
-# SMART-CUFF THRESHOLDS
-# Aligned with current Arduino code
-# ==========================================
+app = Flask(__name__)
 
 thresholds = {
     "emg_on": 0.70,
@@ -36,174 +27,148 @@ thresholds = {
     "temp_on": 23.0
 }
 
+threshold_lock = Lock()
 
-# ==========================================
-# DEFAULT SENSOR DATA
-# Used before the first Arduino reading arrives
-# ==========================================
-
-def get_empty_reading():
-
-    return {
-        "emg": None,
-        "angle": None,
-        "gyro": None,
-        "accel": None,
-        "temperature": None,
-
-        "flags": {
-            "emg": False,
-            "angle": False,
-            "gyro": False,
-            "accel": False,
-            "temperature": False
-        },
-
-        "led": False,
-        "buzzer": False,
-
-        "ble_connected": False,
-        "imu_connected": False,
-
-        "timestamp": None,
-        "connected": False
-    }
+history = deque(maxlen=60)
+last_history_timestamp = None
 
 
-# ==========================================
-# MAIN WEBSITE
-# ==========================================
+def validate_thresholds(data):
+    required = list(thresholds.keys())
+
+    if not isinstance(data, dict):
+        return False, "Invalid request body."
+
+    for key in required:
+        if key not in data:
+            return False, f"Missing threshold: {key}"
+
+        try:
+            value = float(data[key])
+        except (TypeError, ValueError):
+            return False, f"{key} must be numeric."
+
+        if not (value == value and abs(value) != float("inf")):
+            return False, f"{key} must be finite."
+
+        if value < 0 or value > 200:
+            return False, f"{key} must be between 0 and 200."
+
+    if float(data["emg_on"]) <= float(data["emg_off"]):
+        return False, "EMG activation threshold must exceed reset threshold."
+
+    if float(data["angle_on"]) <= float(data["angle_off"]):
+        return False, "Angle activation threshold must exceed reset threshold."
+
+    if float(data["gyro_on"]) <= float(data["gyro_off"]):
+        return False, "Gyroscope activation threshold must exceed reset threshold."
+
+    if float(data["accel_on"]) <= float(data["accel_off"]):
+        return False, "Acceleration activation threshold must exceed reset threshold."
+
+    if float(data["emg_on"]) > 3.3:
+        return False, "EMG threshold cannot exceed 3.3 V."
+
+    if float(data["angle_on"]) > 180:
+        return False, "Angle threshold cannot exceed 180 degrees."
+
+    if float(data["temp_on"]) < -20 or float(data["temp_on"]) > 80:
+        return False, "Temperature threshold must be between -20 and 80 °C."
+
+    return True, None
+
 
 @app.route("/")
 def home():
+    return app.send_static_file("index.html")
 
-    return render_template("index.html")
 
-
-# ==========================================
-# SEND LIVE SENSOR DATA TO DASHBOARD
-# ==========================================
-
-@app.route("/api/data")
-def get_data():
+@app.route("/api/data", methods=["GET"])
+def api_data():
+    global last_history_timestamp
 
     reading = get_latest_reading()
 
-    if not reading:
-        reading = get_empty_reading()
+    timestamp = reading.get("timestamp")
+
+    if timestamp and timestamp != last_history_timestamp:
+        if reading.get("emg") is not None:
+            history.append({
+                "timestamp": timestamp,
+                "emg": reading["emg"],
+                "flags": reading.get("flags", {}).copy()
+            })
+
+        last_history_timestamp = timestamp
+
+    with threshold_lock:
+        current_thresholds = thresholds.copy()
 
     return jsonify({
         "readings": reading,
-        "thresholds": thresholds
+        "thresholds": current_thresholds,
+        "history": list(history)
     })
 
-
-# ==========================================
-# PHYSICIAN THRESHOLD UPDATES
-# ==========================================
 
 @app.route("/api/thresholds", methods=["POST"])
 def update_thresholds():
+    data = request.get_json(silent=True)
 
-    global thresholds
+    valid, error = validate_thresholds(data)
 
-    new_values = request.get_json(silent=True)
-
-    if not isinstance(new_values, dict):
-
+    if not valid:
         return jsonify({
-            "error": "Invalid threshold data"
+            "success": False,
+            "error": error
         }), 400
 
-    candidate = thresholds.copy()
+    new_values = {
+        key: float(data[key])
+        for key in thresholds
+    }
 
-    try:
+    # Do not update the server's saved thresholds yet.
+    # First require confirmation from the physical hardware.
+    success, message = send_thresholds_to_hardware(
+        new_values,
+        timeout=10
+    )
 
-        for key in thresholds:
-
-            if key in new_values:
-
-                value = float(new_values[key])
-
-                if not (0 < value < 200):
-
-                    raise ValueError(
-                        "Threshold outside allowed range"
-                    )
-
-                candidate[key] = value
-
-        # Ensure ON thresholds are greater than OFF thresholds.
-        pairs = [
-            ("emg_on", "emg_off"),
-            ("angle_on", "angle_off"),
-            ("gyro_on", "gyro_off"),
-            ("accel_on", "accel_off")
-        ]
-
-        for on_key, off_key in pairs:
-
-            if candidate[on_key] <= candidate[off_key]:
-
-                return jsonify({
-                    "error": (
-                        f"{on_key} must be greater than "
-                        f"{off_key}"
-                    )
-                }), 400
-
-        thresholds = candidate
-
-    except (ValueError, TypeError):
-
+    if not success:
         return jsonify({
-            "error": "Please enter valid numerical thresholds"
-        }), 400
+            "success": False,
+            "error": message
+        }), 503
+
+    with threshold_lock:
+        thresholds.update(new_values)
 
     return jsonify({
-        "message": "Thresholds updated",
-        "thresholds": thresholds
+        "success": True,
+        "message": message,
+        "thresholds": new_values
     })
 
 
-# ==========================================
-# CHECK CONNECTION STATUS
-# ==========================================
-
-@app.route("/api/status")
-def get_status():
-
-    reading = get_latest_reading() or get_empty_reading()
+@app.route("/api/status", methods=["GET"])
+def api_status():
+    reading = get_latest_reading()
 
     return jsonify({
-        "connected": reading.get("connected", False),
-        "ble_connected": reading.get("ble_connected", False),
-        "imu_connected": reading.get("imu_connected", False),
-        "timestamp": reading.get("timestamp")
+        "connected": reading["connected"],
+        "ble_connected": reading["ble_connected"],
+        "imu_connected": reading["imu_connected"]
     })
 
-
-# ==========================================
-# RUN SERVER
-# ==========================================
 
 if __name__ == "__main__":
-
-    print("\n===================================")
-    print("       SMART-CUFF DASHBOARD")
-    print("===================================\n")
-
-    # Start the Arduino serial reader.
     start_serial_reader()
 
-    print("\nStarting Flask server...")
-    print("Dashboard: http://127.0.0.1:5000\n")
-
-    # Disable Flask's automatic reloader so that
-    # the Arduino serial reader is not started twice.
     app.run(
         host="127.0.0.1",
         port=5000,
-        debug=True,
-        use_reloader=False
+        debug=False,
+        use_reloader=False,
+        threaded=True
     )
