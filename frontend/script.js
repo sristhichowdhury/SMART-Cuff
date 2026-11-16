@@ -1,7 +1,25 @@
-let patientChart;
-let physicianChart;
 
 let thresholdsLoaded = false;
+let lastDashboardData = null;
+let fetchInProgress = false;
+
+// Keep the most recent valid sensor readings in the browser too.
+const lastValidReadings = {
+    emg: null,
+    angle: null,
+    gyro: null,
+    accel: null,
+    temperature: null
+};
+
+function getElement(id) {
+    return document.getElementById(id);
+}
+
+function setText(id, value) {
+    const element = getElement(id);
+    if (element) element.textContent = value;
+}
 
 function formatReading(value, decimals, unit) {
     if (
@@ -15,78 +33,63 @@ function formatReading(value, decimals, unit) {
     return Number(value).toFixed(decimals) + unit;
 }
 
-function showDashboard(role) {
-    const patient = document.getElementById("patientDashboard");
-    const physician = document.getElementById("physicianDashboard");
-
-    patient.classList.toggle("hidden", role !== "patient");
-    physician.classList.toggle("hidden", role !== "physician");
-
-    document.getElementById("patientTab")
-        .classList.toggle("active", role === "patient");
-
-    document.getElementById("physicianTab")
-        .classList.toggle("active", role === "physician");
-}
-
-function createChart(canvasID) {
-    return new Chart(
-        document.getElementById(canvasID),
-        {
-            type: "line",
-
-            data: {
-                labels: [],
-
-                datasets: [
-                    {
-                        label: "EMG Activity (V)",
-                        data: [],
-                        borderColor: "#274e13ff",
-                        backgroundColor: "#d9ead3c4",
-                        fill: true,
-                        tension: 0.3
-                    },
-                    {
-                        label: "Safe EMG Threshold",
-                        data: [],
-                        borderColor: "#d17b43",
-                        borderDash: [4, 3],
-                        pointRadius: 0
-                    }
-                ]
-            },
-
-            options: {
-                responsive: true,
-                animation: false,
-
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        title: {
-                            display: true,
-                            text: "EMG Voltage (V)"
-                        }
-                    }
-                }
-            }
-        }
+function hasValidReading(value) {
+    return (
+        value !== null &&
+        value !== undefined &&
+        value !== "" &&
+        Number.isFinite(Number(value))
     );
 }
 
-function updateChart(chart, history, threshold) {
-    chart.data.labels = history.map(item => item.timestamp);
+function retainLastValidReadings(readings) {
+    const keys = [
+        "emg",
+        "angle",
+        "gyro",
+        "accel",
+        "temperature"
+    ];
 
-    chart.data.datasets[0].data = history.map(item => item.emg);
+    const result = { ...readings };
 
-    chart.data.datasets[1].data = history.map(() => threshold);
+    for (const key of keys) {
+        if (hasValidReading(readings[key])) {
+            lastValidReadings[key] = Number(readings[key]);
+        } else if (lastValidReadings[key] !== null) {
+            result[key] = lastValidReadings[key];
+        }
+    }
 
-    chart.update("none");
+    return result;
+}
+
+function showDashboard(role) {
+    const patient = getElement("patientDashboard");
+    const physician = getElement("physicianDashboard");
+    const patientTab = getElement("patientTab");
+    const physicianTab = getElement("physicianTab");
+
+    if (patient) {
+        patient.classList.toggle("hidden", role !== "patient");
+    }
+
+    if (physician) {
+        physician.classList.toggle("hidden", role !== "physician");
+    }
+
+    if (patientTab) {
+        patientTab.classList.toggle("active", role === "patient");
+    }
+
+    if (physicianTab) {
+        physicianTab.classList.toggle("active", role === "physician");
+    }
 }
 
 function setStatus(elementID, active, available = true) {
-    const element = document.getElementById(elementID);
+    const element = getElement(elementID);
+    if (!element) return;
 
     if (!available) {
         element.textContent = "Waiting for data";
@@ -101,145 +104,128 @@ function setStatus(elementID, active, available = true) {
 }
 
 function loadThresholdInputs(t) {
-    document.getElementById("emgOn").value = t.emg_on;
-    document.getElementById("emgOff").value = t.emg_off;
+    const fields = {
+        emgOn: t.emg_on,
+        emgOff: t.emg_off,
+        angleOn: t.angle_on,
+        angleOff: t.angle_off,
+        gyroOn: t.gyro_on,
+        gyroOff: t.gyro_off,
+        accelOn: t.accel_on,
+        accelOff: t.accel_off,
+        tempOn: t.temp_on
+    };
 
-    document.getElementById("angleOn").value = t.angle_on;
-    document.getElementById("angleOff").value = t.angle_off;
+    for (const [id, value] of Object.entries(fields)) {
+        const element = getElement(id);
 
-    document.getElementById("gyroOn").value = t.gyro_on;
-    document.getElementById("gyroOff").value = t.gyro_off;
-
-    document.getElementById("accelOn").value = t.accel_on;
-    document.getElementById("accelOff").value = t.accel_off;
-
-    document.getElementById("tempOn").value = t.temp_on;
+        if (element && value !== undefined && value !== null) {
+            element.value = value;
+        }
+    }
 
     thresholdsLoaded = true;
 }
 
 function updateDashboard(data) {
-    const r = data.readings;
-    const t = data.thresholds;
+    const rawReadings = data.readings || {};
+    const r = retainLastValidReadings(rawReadings);
+
+    const t = data.thresholds || {};
     const f = r.flags || {};
     const history = data.history || [];
 
-    const emgAvailable = r.emg !== null && r.emg !== undefined;
-    const angleAvailable = r.angle !== null && r.angle !== undefined;
-    const gyroAvailable = r.gyro !== null && r.gyro !== undefined;
-    const accelAvailable = r.accel !== null && r.accel !== undefined;
-    const tempAvailable = r.temperature !== null && r.temperature !== undefined;
+    const emgAvailable = hasValidReading(r.emg);
+    const angleAvailable = hasValidReading(r.angle);
+    const gyroAvailable = hasValidReading(r.gyro);
+    const accelAvailable = hasValidReading(r.accel);
+    const tempAvailable = hasValidReading(r.temperature);
 
     // Patient measurements
-    document.getElementById("patientEMG").textContent =
-        formatReading(r.emg, 2, " V");
+    setText("patientEMG", formatReading(r.emg, 2, " V"));
+    setText("patientAngle", formatReading(r.angle, 1, " °"));
+    setText("patientGyro", formatReading(r.gyro, 2, " rad/s"));
+    setText("patientAccel", formatReading(r.accel, 2, " m/s²"));
+    setText("patientTemp", formatReading(r.temperature, 1, " °C"));
 
-    document.getElementById("patientAngle").textContent =
-        formatReading(r.angle, 1, " °");
-
-    document.getElementById("patientGyro").textContent =
-        formatReading(r.gyro, 2, " rad/s");
-
-    document.getElementById("patientAccel").textContent =
-        formatReading(r.accel, 2, " m/s²");
-
-    document.getElementById("patientTemp").textContent =
-        formatReading(r.temperature, 1, " °C");
-
-    // Patient warning flags
+    // Patient warning indicators
     setStatus("emgStatus", f.emg, emgAvailable);
     setStatus("angleStatus", f.angle, angleAvailable);
     setStatus("gyroStatus", f.gyro, gyroAvailable);
     setStatus("accelStatus", f.accel, accelAvailable);
     setStatus("tempStatus", f.temperature, tempAvailable);
 
-    // Display thresholds
-    document.getElementById("emgThreshold").textContent =
-        formatReading(t.emg_on, 2, " V");
-
-    document.getElementById("angleThreshold").textContent =
-        formatReading(t.angle_on, 1, " °");
-
-    document.getElementById("gyroThreshold").textContent =
-        formatReading(t.gyro_on, 2, " rad/s");
-
-    document.getElementById("accelThreshold").textContent =
-        formatReading(t.accel_on, 2, " m/s²");
-
-    document.getElementById("tempThreshold").textContent =
-        formatReading(t.temp_on, 1, " °C");
+    // Threshold values
+    setText("emgThreshold", formatReading(t.emg_on, 2, " V"));
+    setText("angleThreshold", formatReading(t.angle_on, 1, " °"));
+    setText("gyroThreshold", formatReading(t.gyro_on, 2, " rad/s"));
+    setText("accelThreshold", formatReading(t.accel_on, 2, " m/s²"));
+    setText("tempThreshold", formatReading(t.temp_on, 1, " °C"));
 
     // Wearable feedback
-    document.getElementById("ledStatus").textContent =
-        r.led ? "ON" : "OFF";
-
-    document.getElementById("buzzerStatus").textContent =
-        r.buzzer ? "ON" : "OFF";
+    setText("ledStatus", r.led ? "ON" : "OFF");
+    setText("buzzerStatus", r.buzzer ? "ON" : "OFF");
 
     // Physician measurements
-    document.getElementById("doctorEMG").textContent =
-        formatReading(r.emg, 2, " V");
-
-    document.getElementById("doctorAngle").textContent =
-        formatReading(r.angle, 1, " °");
-
-    document.getElementById("doctorGyro").textContent =
-        formatReading(r.gyro, 2, " rad/s");
-
-    document.getElementById("doctorAccel").textContent =
-        formatReading(r.accel, 2, " m/s²");
-
-    document.getElementById("doctorTemp").textContent =
-        formatReading(r.temperature, 1, " °C");
+    setText("doctorEMG", formatReading(r.emg, 2, " V"));
+    setText("doctorAngle", formatReading(r.angle, 1, " °"));
+    setText("doctorGyro", formatReading(r.gyro, 2, " rad/s"));
+    setText("doctorAccel", formatReading(r.accel, 2, " m/s²"));
+    setText("doctorTemp", formatReading(r.temperature, 1, " °C"));
 
     // Session summary
-    document.getElementById("sampleCount").textContent =
-        history.length;
+    setText("sampleCount", history.length);
 
     const alertCount = history.filter(item =>
         item.flags && Object.values(item.flags).some(Boolean)
     ).length;
 
-    document.getElementById("alertCount").textContent =
-        alertCount;
+    setText("alertCount", alertCount);
 
-    // Graphs
-    if (patientChart && physicianChart) {
-        updateChart(patientChart, history, t.emg_on);
-        updateChart(physicianChart, history, t.emg_on);
-    }
-
-    // Initial threshold values
-    if (!thresholdsLoaded) {
+    // Load threshold values on first successful data response.
+    if (!thresholdsLoaded && Object.keys(t).length > 0) {
         loadThresholdInputs(t);
     }
 
     // Connection status
-    const connectionStatus =
-        document.getElementById("connectionStatus");
+    const connectionStatus = getElement("connectionStatus");
+    const statusDot = document.querySelector(".status-dot");
 
-    const statusDot =
-        document.querySelector(".status-dot");
-
-    if (r.connected) {
-        connectionStatus.textContent =
-            r.ble_connected
+    if (connectionStatus) {
+        if (r.connected) {
+            connectionStatus.textContent = r.ble_connected
                 ? "Arduino connected · BLE active"
                 : "Arduino connected";
-
-        statusDot.classList.add("connected");
-    } else {
-        connectionStatus.textContent = "Arduino disconnected";
-        statusDot.classList.remove("connected");
+        } else {
+            connectionStatus.textContent = "Arduino disconnected";
+        }
     }
+
+    if (statusDot) {
+        statusDot.classList.toggle(
+            "connected",
+            Boolean(r.connected)
+        );
+    }
+
+    lastDashboardData = data;
 }
 
 async function fetchSensorData() {
+    // Prevent multiple requests from running simultaneously.
+    if (fetchInProgress) return;
+
+    fetchInProgress = true;
+
     try {
-        const response = await fetch("/api/data");
+        const response = await fetch("/api/data", {
+            cache: "no-store"
+        });
 
         if (!response.ok) {
-            throw new Error("Data request failed");
+            throw new Error(
+                "Data request failed: HTTP " + response.status
+            );
         }
 
         const data = await response.json();
@@ -249,105 +235,179 @@ async function fetchSensorData() {
     } catch (error) {
         console.error("Dashboard update error:", error);
 
-        document.getElementById("connectionStatus").textContent =
-            "Backend disconnected";
+        const connectionStatus = getElement("connectionStatus");
+        const statusDot = document.querySelector(".status-dot");
 
-        document.querySelector(".status-dot")
-            .classList.remove("connected");
+        if (connectionStatus) {
+            connectionStatus.textContent = "Backend disconnected";
+        }
+
+        if (statusDot) {
+            statusDot.classList.remove("connected");
+        }
+
+    } finally {
+        fetchInProgress = false;
     }
 }
 
-// Threshold form
-document.getElementById("thresholdForm")
-    .addEventListener("submit", async function(event) {
+function validateThresholds(values) {
+    const required = [
+        "emg_on", "emg_off",
+        "angle_on", "angle_off",
+        "gyro_on", "gyro_off",
+        "accel_on", "accel_off",
+        "temp_on"
+    ];
 
+    for (const key of required) {
+        if (!Number.isFinite(values[key])) {
+            return `Please enter a valid number for ${key}.`;
+        }
+    }
+
+    if (values.emg_on <= values.emg_off) {
+        return "EMG activation threshold must be greater than its reset threshold.";
+    }
+
+    if (values.angle_on <= values.angle_off) {
+        return "Angle activation threshold must be greater than its reset threshold.";
+    }
+
+    if (values.gyro_on <= values.gyro_off) {
+        return "Gyroscope activation threshold must be greater than its reset threshold.";
+    }
+
+    if (values.accel_on <= values.accel_off) {
+        return "Acceleration activation threshold must be greater than its reset threshold.";
+    }
+
+    if (values.emg_on < 0 || values.emg_on > 3.3) {
+        return "EMG activation threshold must be between 0 and 3.3 V.";
+    }
+
+    if (values.angle_on < 0 || values.angle_on > 180) {
+        return "Angle activation threshold must be between 0 and 180 degrees.";
+    }
+
+    if (
+        values.gyro_on < 0 || values.gyro_on > 65 ||
+        values.accel_on < 0 || values.accel_on > 65
+    ) {
+        return "Gyroscope and acceleration thresholds must be between 0 and 65.";
+    }
+
+    if (values.temp_on < -20 || values.temp_on > 80) {
+        return "Temperature threshold must be between -20 and 80 °C.";
+    }
+
+    return null;
+}
+
+function initializeThresholdForm() {
+    const form = getElement("thresholdForm");
+
+    if (!form) {
+        console.warn("Threshold form not found.");
+        return;
+    }
+
+    form.addEventListener("submit", async function(event) {
         event.preventDefault();
 
-        const form = event.currentTarget;
         const button = form.querySelector('button[type="submit"]');
-        const message = document.getElementById("saveMessage");
+        const message = getElement("saveMessage");
 
         const newThresholds = {
-            emg_on: Number(document.getElementById("emgOn").value),
-            emg_off: Number(document.getElementById("emgOff").value),
+            emg_on: Number(getElement("emgOn")?.value),
+            emg_off: Number(getElement("emgOff")?.value),
 
-            angle_on: Number(document.getElementById("angleOn").value),
-            angle_off: Number(document.getElementById("angleOff").value),
+            angle_on: Number(getElement("angleOn")?.value),
+            angle_off: Number(getElement("angleOff")?.value),
 
-            gyro_on: Number(document.getElementById("gyroOn").value),
-            gyro_off: Number(document.getElementById("gyroOff").value),
+            gyro_on: Number(getElement("gyroOn")?.value),
+            gyro_off: Number(getElement("gyroOff")?.value),
 
-            accel_on: Number(document.getElementById("accelOn").value),
-            accel_off: Number(document.getElementById("accelOff").value),
+            accel_on: Number(getElement("accelOn")?.value),
+            accel_off: Number(getElement("accelOff")?.value),
 
-            temp_on: Number(document.getElementById("tempOn").value)
+            temp_on: Number(getElement("tempOn")?.value)
         };
 
-        // Basic client-side validation
-        for (const [key, value] of Object.entries(newThresholds)) {
-            if (!Number.isFinite(value)) {
-                message.textContent = `Please enter a valid value for ${key}.`;
-                return;
+        const validationError = validateThresholds(newThresholds);
+
+        if (validationError) {
+            if (message) {
+                message.textContent = validationError;
             }
-        }
-
-        if (newThresholds.emg_on <= newThresholds.emg_off ||
-            newThresholds.angle_on <= newThresholds.angle_off ||
-            newThresholds.gyro_on <= newThresholds.gyro_off ||
-            newThresholds.accel_on <= newThresholds.accel_off) {
-
-            message.textContent =
-                "Each activation threshold must be greater than its reset threshold.";
-
             return;
         }
 
-        button.disabled = true;
-        button.textContent = "Sending to wearable...";
-        message.textContent = "Waiting for hardware acknowledgment...";
+        if (button) {
+            button.disabled = true;
+            button.textContent = "Sending to wearable...";
+        }
+
+        if (message) {
+            message.textContent =
+                "Sending thresholds to the hardware and waiting for acknowledgment...";
+        }
 
         try {
             const response = await fetch("/api/thresholds", {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify(newThresholds)
             });
 
-            const result = await response.json();
+            let result;
+
+            try {
+                result = await response.json();
+            } catch {
+                throw new Error("The server returned an invalid response.");
+            }
 
             if (!response.ok || !result.success) {
                 throw new Error(
-                    result.error || "Hardware did not confirm the update."
+                    result.error ||
+                    "The hardware did not confirm the update."
                 );
             }
 
-            message.textContent =
-                "Thresholds successfully updated on the wearable.";
+            if (message) {
+                message.textContent =
+                    "Success! The wearable confirmed the new thresholds.";
+            }
 
-            // Refresh dashboard using confirmed server values.
             thresholdsLoaded = false;
             await fetchSensorData();
 
         } catch (error) {
-            message.textContent =
-                "Threshold update failed: " + error.message;
+            console.error("Threshold update error:", error);
+
+            if (message) {
+                message.textContent =
+                    "Threshold update failed: " + error.message;
+            }
 
         } finally {
-            button.disabled = false;
-            button.textContent = "Save New Thresholds";
+            if (button) {
+                button.disabled = false;
+                button.textContent = "Save New Thresholds";
+            }
         }
     });
+}
 
-// Initialize
 window.addEventListener("DOMContentLoaded", function() {
-    patientChart = createChart("patientChart");
-    physicianChart = createChart("physicianChart");
+    initializeThresholdForm();
 
+    // Get the first sensor reading immediately.
     fetchSensorData();
 
-    setInterval(fetchSensorData, 2000);
+    // Refresh dashboard every 250 milliseconds (4 times per second).
+    window.setInterval(fetchSensorData, 250);
 });
