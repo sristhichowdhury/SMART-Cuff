@@ -17,18 +17,12 @@
 
 <body>
 
-<header>
-
-    <div>
-        <h1>SMART-Cuff</h1>
-        <p>Shoulder Movement Assessment & Rehabilitation Technology Cuff</p>
-    </div>
-
-    <div class="connection">
-        <span class="status-dot"></span>
-        <span id="connectionStatus">Connecting...</span>
-    </div>
-
+<header class="dashboard-header">
+    <img
+        src="/static/smart_cuff_banner_updated.jpg"
+        alt="SMART-Cuff - Shoulder Movement Assessment and Rehabilitation Technology Cuff"
+        class="dashboard-banner"
+    >
 </header>
 
 
@@ -101,7 +95,7 @@
             <h3>Angular Displacement</h3>
 
             <p class="subtitle">
-                Measures how far your shoulder rotates from its calibrated resting position.
+                Measures how far your shoulder rotates from its natural resting position.
             </p>
 
             <h2 id="patientAngle">-- °</h2>
@@ -145,7 +139,7 @@
             <h3>Acceleration Deviation</h3>
 
             <p class="subtitle">
-                Measures how much your shoulder's acceleration differs from its resting baseline, helping identify sudden or abrupt movements.
+                Measures how much your shoulder's acceleration differs from its resting baseline, identifing sudden or abrupt movements.
             </p>
 
             <h2 id="patientAccel">-- m/s²</h2>
@@ -171,7 +165,7 @@
         <h3>Temperature</h3>
 
         <p class="subtitle">
-            Tracks temperature near the shoulder to help identify unusual temperature changes.
+            Tracks temperature near the shoulder to identify unusual temperature changes.
         </p>
 
         <h2 id="patientTemp">-- °C</h2>

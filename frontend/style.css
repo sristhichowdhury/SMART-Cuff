@@ -15,23 +15,19 @@ body {
 /* HEADER */
 
 header {
-    background-color: #043927;
-    color: white;
-    padding: 25px 5%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-header h1 {
+    width: 100%;
     margin: 0;
-    font-size: 28px;
+    padding: 0;
+    overflow: hidden;
+    background-color: #043927;
 }
 
-header p {
-    margin-bottom: 0;
-    color: #D0F0C0;
+.dashboard-banner {
+    display: block;
+    width: 100%;
+    height: auto;
 }
+
 
 .connection {
     display: flex;
@@ -67,12 +63,12 @@ nav button {
     border-radius: 8px;
     cursor: pointer;
     background-color: #d9ead3c4;
-    color: #274e13ff;
+    color: #0A4028;
     font-size: 14px;
 }
 
 nav button.active {
-    background-color: #274e13ff;
+    background-color: #0A4028;
     color: white;
 }
 
@@ -86,7 +82,7 @@ main {
 }
 
 h2 {
-    color: #274e13ff;
+    color: #0A4028;
 }
 
 .subtitle {
@@ -164,7 +160,7 @@ form input {
 }
 
 form button {
-    background-color: #274e13ff;
+    background-color: #0A4028;
     color: white;
     padding: 13px;
     border: none;
@@ -176,7 +172,7 @@ form button {
 }
 
 form button:hover {
-    background-color: #1c3b0d;
+    background-color: #0A4028;
 }
 
 .note {
