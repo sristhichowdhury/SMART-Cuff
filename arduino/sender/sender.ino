@@ -556,7 +556,8 @@ void loop() {
       imuMissed += (late / 20000) - 1;
     }
 
-    lastImuUs = micros();
+    // readIMU() calculates dt and updates lastImuUs itself.
+    // Do not update lastImuUs here or dt becomes nearly zero.
     readIMU();
   }
 
