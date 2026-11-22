@@ -227,19 +227,15 @@ def update_thresholds():
     new_values = result
 
     # Send thresholds to the physical hardware.
-    hardware_success = send_thresholds_to_hardware(
+    hardware_success, hardware_message = send_thresholds_to_hardware(
         new_values,
         timeout=10
     )
 
     if not hardware_success:
-
         return jsonify({
             "success": False,
-            "error": (
-                "Hardware did not acknowledge the threshold update. "
-                "Check the receiver USB connection and sender BLE connection."
-            )
+            "error": hardware_message
         }), 503
 
     # Only save the new values after hardware acknowledgment.

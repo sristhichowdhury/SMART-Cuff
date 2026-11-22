@@ -2,13 +2,14 @@
 import serial
 import serial.tools.list_ports
 import threading
+import os
 import time
 import re
 import queue
 from datetime import datetime
 
 BAUD_RATE = 115200
-ARDUINO_PORT = None
+ARDUINO_PORT = os.environ.get("SMARTCUFF_RECEIVER_PORT") or None
 
 latest_reading = {
     "emg": None,
@@ -115,6 +116,10 @@ def parse_serial_line(line):
         line.startswith("THRESHOLD_SENT,")
         or line.startswith("THRESHOLDS_APPLIED,")
     ):
+        return
+
+    # Ignore diagnostic lines; only telemetry lines are measurement samples.
+    if not line.startswith("ANGLE=") or "| FLAGS " not in line:
         return
 
     # Parse sensor measurements only before the FLAGS section.
