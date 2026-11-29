@@ -98,7 +98,7 @@ function setStatus(elementID, active, available = true) {
         element.textContent = "Warning: threshold exceeded";
         element.className = "sensor-status alert";
     } else {
-        element.textContent = "Safe movement detected";
+        element.textContent = "Safe level detected";
         element.className = "sensor-status";
     }
 }
